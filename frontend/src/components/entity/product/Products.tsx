@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useQuery } from 'react-query';
 import { api } from '../../../api/config';
 import { useTheme } from '../../../context/ThemeContext';
+import { useCart } from '../../../context/CartContext';
 
 interface Product {
   productId: number;
@@ -26,8 +27,10 @@ export default function Products() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showModal, setShowModal] = useState(false);
+  const [addedProductId, setAddedProductId] = useState<number | null>(null);
   const { data: products, isLoading, error } = useQuery('products', fetchProducts);
   const { darkMode } = useTheme();
+  const { addToCart } = useCart();
 
   const filteredProducts = products?.filter(
     (product) =>
@@ -49,15 +52,27 @@ export default function Products() {
     }));
   };
 
-  const handleAddToCart = (productId: number) => {
-    const quantity = quantities[productId] || 0;
+  const handleAddToCart = (product: Product) => {
+    const quantity = quantities[product.productId] || 0;
     if (quantity > 0) {
-      // TODO: Implement cart functionality
-      alert(`Added ${quantity} items to cart`);
-      setQuantities((prev) => ({
-        ...prev,
-        [productId]: 0,
-      }));
+      const hasDiscount = product.discount != null && product.discount > 0;
+      const effectivePrice = hasDiscount
+        ? product.price * (1 - product.discount!)
+        : product.price;
+
+      addToCart({
+        productId: product.productId,
+        name: product.name,
+        price: Math.round(effectivePrice * 100) / 100,
+        originalPrice: product.price,
+        imgName: product.imgName,
+        quantity,
+        discount: product.discount ?? 0,
+      });
+
+      setQuantities((prev) => ({ ...prev, [product.productId]: 0 }));
+      setAddedProductId(product.productId);
+      setTimeout(() => setAddedProductId(null), 2000);
     }
   };
 
@@ -236,7 +251,7 @@ export default function Products() {
                         </button>
                       </div>
                       <button
-                        onClick={() => handleAddToCart(product.productId)}
+                        onClick={() => handleAddToCart(product)}
                         className={`px-4 py-2 rounded-lg transition-colors ${quantities[product.productId]
                           ? 'bg-primary hover:bg-accent text-white'
                           : `${darkMode ? 'bg-gray-700 text-gray-400' : 'bg-gray-200 text-gray-500'} cursor-not-allowed`
@@ -245,7 +260,7 @@ export default function Products() {
                         aria-label={`Add ${quantities[product.productId] || 0} ${product.name} to cart`}
                         id={`add-to-cart-${product.productId}`}
                       >
-                        Add to Cart
+                        {addedProductId === product.productId ? 'Added!' : 'Add to Cart'}
                       </button>
                     </div>
                   </div>
